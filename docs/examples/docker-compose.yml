@@ -1,0 +1,53 @@
+# Example: Molt behind a reverse proxy on the same host (see Caddyfile).
+# Listeners are bound to loopback only; the proxy decides what is public.
+#   docker compose up -d --build     (build context: the repo root)
+services:
+  molt:
+    build:
+      context: ../..
+    image: molt-server:local
+    restart: unless-stopped
+    env_file: .env   # MOLT_SIGNING_KEYS, MOLT_ACL, MOLT_ADMINS, webhook secrets
+    environment:
+      MOLT_DATA_DIR: /data
+      MOLT_PUBLIC_BASE_URL: https://updates.example.com
+      MOLT_JWT_JWKS_URL: https://auth.example.com/.well-known/jwks.json
+      MOLT_JWT_ISSUER: https://auth.example.com
+      MOLT_JWT_AUDIENCE: molt
+      # Connections from the host's proxy reach the container from the
+      # network gateway; only that address may set the client IP header.
+      MOLT_TRUSTED_PROXIES: 172.30.53.1
+      MOLT_CLIENT_IP_HEADER: X-Forwarded-For
+      # MOLT_IMPORT_CONFIG: /etc/molt/import.json
+    # volumes for the optional GitHub import:
+    #   - ./import.json:/etc/molt/import.json:ro
+    #   - ./authenticode-root.pem:/etc/molt/authenticode-root.pem:ro
+    volumes:
+      - moltdata:/data
+    ports:
+      - 127.0.0.1:8080:8080   # public, read-only
+      - 127.0.0.1:8081:8081   # admin: never expose to the internet
+      - 127.0.0.1:8082:8082   # webhook + failure reports
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    healthcheck:
+      test: ["CMD", "/molt-server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [molt]
+
+volumes:
+  moltdata:
+
+networks:
+  molt:
+    ipam:
+      config:
+        - subnet: 172.30.53.0/24
+          gateway: 172.30.53.1

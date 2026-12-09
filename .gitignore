@@ -1,0 +1,6 @@
+.secrets/
+/bin/
+/dist/
+*.local
+# per-app Windows resources for molt-setup (built outside the repo)
+cmd/molt-setup/*.syso

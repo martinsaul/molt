@@ -1,0 +1,40 @@
+# Example: Caddy in front of Molt (docker-compose.yml in this folder).
+
+updates.example.com {
+	# Public: read-only paths, GET/HEAD only.
+	@public {
+		method GET HEAD
+		path /v1/manifest/* /v1/release/* /v1/blobs/* /v1/latest/* /v1/keys /healthz
+	}
+	handle @public {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# Internet-facing writes: GitHub release webhook and failure reports.
+	@write {
+		method POST
+		path /v1/hooks/github/* /v1/reports/*
+	}
+	handle @write {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy 127.0.0.1:8082
+	}
+
+	handle {
+		respond 404
+	}
+}
+
+# Admin API (publish, channels, imports, reports): keep it off the internet.
+# Here: a separate name reachable only from a private network.
+updates-admin.example.internal {
+	@private remote_ip 10.0.0.0/8 192.168.0.0/16 172.16.0.0/12
+	handle @private {
+		reverse_proxy 127.0.0.1:8081
+	}
+	handle {
+		respond 403
+	}
+}
